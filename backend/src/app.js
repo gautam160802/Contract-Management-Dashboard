@@ -1,0 +1,43 @@
+const express = require('express');
+const helmet = require('helmet');
+const cors = require('cors');
+const pinoHttp = require('pino-http');
+const rateLimit = require('express-rate-limit');
+const env = require('./config/env');
+const logger = require('./config/logger');
+const authRoutes = require('./routes/auth.routes');
+const contractRoutes = require('./routes/contract.routes');
+const dashboardRoutes = require('./routes/dashboard.routes');
+const notFound = require('./middlewares/notFound.middleware');
+const errorHandler = require('./middlewares/error.middleware');
+
+const app = express();
+
+app.use(helmet());
+app.use(cors({ origin: env.FRONTEND_ORIGIN }));
+app.use(express.json({ limit: '1mb' }));
+
+if (env.NODE_ENV !== 'test') {
+  app.use(pinoHttp({ logger, autoLogging: true }));
+}
+
+app.get('/api/v1/health', (req, res) => {
+  res.json({ success: true, message: 'ok', data: { status: 'up' } });
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests. Try again later.', errors: [] },
+  skip: () => env.NODE_ENV === 'test',
+});
+
+app.use('/api/v1/auth', authLimiter, authRoutes);
+app.use('/api/v1/contracts', contractRoutes);
+app.use('/api/v1/dashboard', dashboardRoutes);
+app.use(notFound);
+app.use(errorHandler);
+
+module.exports = app;

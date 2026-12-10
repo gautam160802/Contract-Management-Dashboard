@@ -1,0 +1,1 @@
+CREATE DATABASE contract_dashboard_test;
