@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { CheckCircle2, XCircle } from 'lucide-react';
 
 const ToastContext = createContext(null);
 
@@ -21,17 +22,18 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed right-4 top-4 z-50 flex w-80 flex-col gap-2">
+      <div className="pointer-events-none fixed right-4 top-4 z-50 flex w-80 flex-col gap-2">
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`rounded-lg border px-4 py-3 text-sm shadow ${
+            className={`pointer-events-auto flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-card backdrop-blur-md ${
               toast.tone === 'error'
-                ? 'border-red-200 bg-red-50 text-red-800'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                ? 'border-red-200/80 bg-white/95 text-red-800'
+                : 'border-emerald-200/80 bg-white/95 text-emerald-800'
             }`}
           >
-            {toast.message}
+            {toast.tone === 'error' ? <XCircle size={18} className="shrink-0" /> : <CheckCircle2 size={18} className="shrink-0" />}
+            <span className="font-medium">{toast.message}</span>
           </div>
         ))}
       </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { deleteContract, listContracts } from '../api/contract.api';
 import DataTable from '../components/tables/DataTable';
 import SearchInput from '../components/common/SearchInput';
@@ -10,6 +11,8 @@ import ErrorState from '../components/common/ErrorState';
 import ConfirmationModal from '../components/modals/ConfirmationModal';
 import { useDebounce } from '../hooks/useDebounce';
 import { useToast } from '../context/ToastContext';
+
+const selectClass = 'input-field';
 
 export default function ContractListPage() {
   const navigate = useNavigate();
@@ -70,52 +73,80 @@ export default function ContractListPage() {
   }
 
   const columns = [
-    { key: 'title', header: 'Title', render: (row) => <Link className="font-medium text-slate-900 hover:underline" to={`/contracts/${row.id}`}>{row.title}</Link> },
-    { key: 'parties', header: 'Parties', render: (row) => row.parties.map((party) => party.name).join(', ') || '—' },
+    {
+      key: 'title',
+      header: 'Title',
+      render: (row) => (
+        <Link className="font-semibold text-slate-900 transition hover:text-brand-600" to={`/contracts/${row.id}`}>
+          {row.title}
+        </Link>
+      ),
+    },
+    { key: 'parties', header: 'Parties', render: (row) => <span className="text-slate-600">{row.parties.map((party) => party.name).join(', ') || '—'}</span> },
     { key: 'start', header: 'Start', render: (row) => row.startDate },
     { key: 'end', header: 'End', render: (row) => row.endDate },
     { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
-    { key: 'version', header: 'Version', render: (row) => row.version },
+    { key: 'version', header: 'Ver.', render: (row) => <span className="font-mono text-xs text-slate-500">v{row.version}</span> },
     { key: 'created', header: 'Created', render: (row) => new Date(row.createdAt).toLocaleDateString() },
     { key: 'updated', header: 'Updated', render: (row) => new Date(row.updatedAt).toLocaleDateString() },
     {
       key: 'actions',
-      header: 'Actions',
+      header: '',
       render: (row) => (
-        <div className="flex gap-2">
-          <button type="button" className="text-slate-700 underline" onClick={() => navigate(`/contracts/${row.id}`)}>View</button>
-          <button type="button" className="text-slate-700 underline" onClick={() => navigate(`/contracts/${row.id}/edit`)}>Edit</button>
-          <button type="button" className="text-red-700 underline" onClick={() => setPendingDelete(row)}>Delete</button>
+        <div className="flex justify-end gap-0.5">
+          <button type="button" className="btn-ghost" title="View" onClick={() => navigate(`/contracts/${row.id}`)}>
+            <Eye size={16} />
+          </button>
+          <button type="button" className="btn-ghost" title="Edit" onClick={() => navigate(`/contracts/${row.id}/edit`)}>
+            <Pencil size={16} />
+          </button>
+          <button type="button" className="btn-ghost-danger" title="Delete" onClick={() => setPendingDelete(row)}>
+            <Trash2 size={16} />
+          </button>
         </div>
       ),
     },
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-2xl font-semibold">Contracts</h2>
-        <Link to="/contracts/new" className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white">Create contract</Link>
+    <div className="mx-auto max-w-7xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="page-title">Contracts</h2>
+          <p className="page-subtitle">Search, filter, and manage your agreement pipeline.</p>
+        </div>
+        <Link to="/contracts/new" className="btn-primary">
+          <Plus size={18} /> Create contract
+        </Link>
       </div>
-      <div className="grid gap-3 md:grid-cols-5">
-        <SearchInput value={search} onChange={setSearch} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
-          <option value="">All statuses</option>
-          {['DRAFT', 'ACTIVE', 'EXECUTED', 'EXPIRED'].map((item) => <option key={item}>{item}</option>)}
-        </select>
-        <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-        <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-        <select value={`${sortBy}:${order}`} onChange={(e) => { const [nextSort, nextOrder] = e.target.value.split(':'); setSortBy(nextSort); setOrder(nextOrder); }} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
-          <option value="createdAt:desc">Newest created</option>
-          <option value="createdAt:asc">Oldest created</option>
-          <option value="updatedAt:desc">Recently updated</option>
-          <option value="updatedAt:asc">Least recently updated</option>
-        </select>
-      </div>
-      {loading && <div className="space-y-2">{[1, 2, 3].map((item) => <div key={item} className="h-12 animate-pulse rounded-lg bg-slate-200" />)}</div>}
+      <FilterBar
+        search={search}
+        setSearch={setSearch}
+        status={status}
+        setStatus={setStatus}
+        startDate={startDate}
+        setStartDate={setStartDate}
+        endDate={endDate}
+        setEndDate={setEndDate}
+        sortBy={sortBy}
+        order={order}
+        setSortBy={setSortBy}
+        setOrder={setOrder}
+      />
+      {loading && (
+        <div className="space-y-3">
+          {[1, 2, 3, 4].map((item) => (
+            <div key={item} className="h-14 animate-pulse rounded-2xl bg-white/60 ring-1 ring-slate-200/80" />
+          ))}
+        </div>
+      )}
       {!loading && error && <ErrorState message={error} onRetry={() => setPage(page)} />}
       {!loading && !error && result?.data?.length === 0 && (
-        <EmptyState title="No contracts found" description="Adjust filters or create a contract." />
+        <EmptyState
+          title="No contracts found"
+          description="Adjust filters or create a new contract to get started."
+          action={<Link to="/contracts/new" className="btn-primary">Create contract</Link>}
+        />
       )}
       {!loading && !error && result?.data?.length > 0 && (
         <>
@@ -132,6 +163,38 @@ export default function ContractListPage() {
         onClose={() => setPendingDelete(null)}
         onConfirm={confirmDelete}
       />
+    </div>
+  );
+}
+
+function FilterBar(props) {
+  const {
+    search, setSearch, status, setStatus, startDate, setStartDate, endDate, setEndDate,
+    sortBy, order, setSortBy, setOrder,
+  } = props;
+  return (
+    <div className="card grid gap-3 p-4 md:grid-cols-5">
+      <SearchInput value={search} onChange={setSearch} />
+      <select value={status} onChange={(e) => setStatus(e.target.value)} className={selectClass}>
+        <option value="">All statuses</option>
+        {['DRAFT', 'ACTIVE', 'EXECUTED', 'EXPIRED'].map((item) => <option key={item}>{item}</option>)}
+      </select>
+      <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={selectClass} />
+      <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={selectClass} />
+      <select
+        value={`${sortBy}:${order}`}
+        onChange={(e) => {
+          const [nextSort, nextOrder] = e.target.value.split(':');
+          setSortBy(nextSort);
+          setOrder(nextOrder);
+        }}
+        className={selectClass}
+      >
+        <option value="createdAt:desc">Newest created</option>
+        <option value="createdAt:asc">Oldest created</option>
+        <option value="updatedAt:desc">Recently updated</option>
+        <option value="updatedAt:asc">Least recently updated</option>
+      </select>
     </div>
   );
 }
