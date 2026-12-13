@@ -146,7 +146,7 @@ Open `http://localhost:5173`. `npm run build` writes a production bundle. `npm r
 | GET | /api/v1/contracts/:id/activity | Bearer |
 | GET | /api/v1/dashboard/stats | Bearer |
 
-Request and response examples are in [docs/api-documentation.md](docs/api-documentation.md) and [docs/openapi.yaml](docs/openapi.yaml).
+Request and response examples are in [docs/api-documentation.md](docs/api-documentation.md) and [docs/openapi.yaml](docs/openapi.yaml). Swagger UI is served at `http://localhost:4000/api/docs` while the API is running.
 
 ## Authentication flow
 

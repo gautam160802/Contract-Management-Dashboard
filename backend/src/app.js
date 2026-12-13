@@ -12,6 +12,8 @@ const contractRoutes = require('./routes/contract.routes');
 const dashboardRoutes = require('./routes/dashboard.routes');
 const notFound = require('./middlewares/notFound.middleware');
 const errorHandler = require('./middlewares/error.middleware');
+const swaggerUi = require('swagger-ui-express');
+const { loadOpenApi } = require('./docs/swagger');
 
 const app = express();
 
@@ -19,7 +21,7 @@ if (env.NODE_ENV === 'production') {
   app.set('trust proxy', 1);
 }
 
-app.use(helmet({
+const helmetOptions = {
   contentSecurityPolicy: {
     directives: {
       'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
@@ -27,7 +29,14 @@ app.use(helmet({
       'img-src': ["'self'", 'data:'],
     },
   },
-}));
+};
+
+app.use((req, res, next) => {
+  if (req.path === '/api/docs' || req.path.startsWith('/api/docs/')) {
+    return helmet({ contentSecurityPolicy: false })(req, res, next);
+  }
+  return helmet(helmetOptions)(req, res, next);
+});
 app.use(cors({ origin: env.FRONTEND_ORIGIN }));
 app.use(express.json({ limit: '1mb' }));
 
@@ -38,6 +47,12 @@ if (env.NODE_ENV !== 'test') {
 app.get('/api/v1/health', (req, res) => {
   res.json({ success: true, message: 'ok', data: { status: 'up' } });
 });
+
+const openApiSpec = loadOpenApi();
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, {
+  customSiteTitle: 'Contract Management API',
+  swaggerOptions: { persistAuthorization: true },
+}));
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

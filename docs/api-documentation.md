@@ -2,7 +2,7 @@
 
 Base URL: `http://localhost:4000/api/v1`
 
-A machine-readable copy is in [openapi.yaml](openapi.yaml).
+A machine-readable copy is in [openapi.yaml](openapi.yaml). With the API running, Swagger UI is at [http://localhost:4000/api/docs](http://localhost:4000/api/docs). Use **Authorize** and paste the JWT from login. The token is not stored with `Bearer` typed twice.
 
 Success responses use `success: true`, a `message`, and `data`. List responses also include `pagination`. Errors use `success: false`, `message`, and `errors`.
 

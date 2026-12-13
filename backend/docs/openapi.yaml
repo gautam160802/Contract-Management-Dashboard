@@ -1,0 +1,313 @@
+openapi: 3.0.3
+info:
+  title: Contract Management Dashboard API
+  version: 1.0.0
+  description: |
+    JWT API for contracts, version history, audit activity, and dashboard statistics.
+    Signup always creates a USER. Admins see every non-deleted contract. Users see only contracts they created.
+    Send `Authorization: Bearer <token>` on protected routes.
+servers:
+  - url: /api/v1
+    description: This host
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        message: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { type: string }
+              message: { type: string }
+    PartyInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 255 }
+        email: { type: string, format: email }
+        partyType: { type: string, maxLength: 50 }
+    ContractCreate:
+      type: object
+      required: [title, startDate, endDate]
+      properties:
+        title: { type: string, maxLength: 255 }
+        description: { type: string, maxLength: 5000, nullable: true }
+        startDate: { type: string, format: date, example: "2026-01-01" }
+        endDate: { type: string, format: date, example: "2026-12-31" }
+        status: { type: string, enum: [DRAFT, ACTIVE], default: DRAFT }
+        parties:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/PartyInput" }
+    ContractUpdate:
+      type: object
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer, minimum: 1, example: 1 }
+        title: { type: string, maxLength: 255 }
+        description: { type: string, maxLength: 5000, nullable: true }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        status: { type: string, enum: [DRAFT, ACTIVE, EXECUTED, EXPIRED] }
+        parties:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/PartyInput" }
+    AuthBody:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    SignupBody:
+      allOf:
+        - $ref: "#/components/schemas/AuthBody"
+        - type: object
+          required: [name]
+          properties:
+            name: { type: string, minLength: 2, maxLength: 100 }
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        "200": { description: API is up }
+  /auth/signup:
+    post:
+      summary: Register a user
+      description: Role is always USER. A role field in the body is ignored. Password needs 8–72 characters, a letter, and a number.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignupBody" }
+            example:
+              name: Ava Shah
+              email: ava@example.com
+              password: Password1
+      responses:
+        "201": { description: Created. Returns user and token. }
+        "409": { description: Email already used }
+        "422": { description: Validation failed }
+        "429": { description: Too many auth requests }
+  /auth/login:
+    post:
+      summary: Log in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthBody" }
+            example:
+              email: ava@example.com
+              password: Password1
+      responses:
+        "200": { description: Token issued. Returns user and token. }
+        "401": { description: Invalid credentials }
+        "422": { description: Validation failed }
+        "429": { description: Too many auth requests }
+  /auth/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Current user
+      responses:
+        "200": { description: User }
+        "401": { description: Unauthorized }
+  /contracts:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List contracts
+      description: Users receive contracts they created. Admins receive every non-deleted contract. Search matches title or party name. startDate and endDate filter by date overlap.
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50 }
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 200 }
+        - in: query
+          name: status
+          schema: { type: string, enum: [DRAFT, ACTIVE, EXECUTED, EXPIRED] }
+        - in: query
+          name: startDate
+          schema: { type: string, format: date }
+        - in: query
+          name: endDate
+          schema: { type: string, format: date }
+        - in: query
+          name: sortBy
+          schema: { type: string, enum: [createdAt, updatedAt] }
+        - in: query
+          name: order
+          schema: { type: string, enum: [asc, desc] }
+      responses:
+        "200": { description: Page of contracts }
+        "401": { description: Unauthorized }
+        "422": { description: Validation failed }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create a contract
+      description: Creates the contract, parties, version 1, and a CREATED audit row. Creatable statuses are DRAFT and ACTIVE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContractCreate" }
+      responses:
+        "201": { description: Created }
+        "401": { description: Unauthorized }
+        "422": { description: Validation failed }
+  /contracts/export:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Export matching contracts as CSV
+      description: Uses the same search, status, date, and sort rules as the list endpoint. Pagination is ignored. The download includes every match up to EXPORT_MAX_ROWS.
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string, enum: [DRAFT, ACTIVE, EXECUTED, EXPIRED] }
+        - in: query
+          name: startDate
+          schema: { type: string, format: date }
+        - in: query
+          name: endDate
+          schema: { type: string, format: date }
+        - in: query
+          name: sortBy
+          schema: { type: string, enum: [createdAt, updatedAt] }
+        - in: query
+          name: order
+          schema: { type: string, enum: [asc, desc] }
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { description: Unauthorized }
+  /contracts/{id}:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get a contract
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Contract }
+        "404": { description: Not found or not visible to this user }
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Update a contract
+      description: Send expectedVersion from the contract you last read. A real change stores a new version. An identical payload returns 200 without a new version. Allowed transitions are DRAFT to ACTIVE, and ACTIVE to EXECUTED or EXPIRED.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContractUpdate" }
+      responses:
+        "200": { description: Updated or unchanged }
+        "400": { description: Invalid status transition }
+        "404": { description: Not found }
+        "409": { description: Version conflict }
+        "422": { description: Validation failed }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Soft-delete a contract
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Soft deleted }
+        "404": { description: Not found }
+  /contracts/{id}/versions:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List version snapshots
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Version list, newest first }
+        "404": { description: Not found }
+  /contracts/{id}/versions/compare:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Compare two versions
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: from
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - in: query
+          name: to
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Field diff }
+        "404": { description: Not found }
+  /contracts/{id}/versions/{version}:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get one version snapshot
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: version
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Snapshot }
+        "404": { description: Not found }
+  /contracts/{id}/activity:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Audit timeline
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Audit events, newest first }
+        "404": { description: Not found }
+  /dashboard/stats:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Role-scoped statistics
+      description: Counts and recent contracts for the caller. Admins receive organization-wide totals.
+      responses:
+        "200": { description: Stats }
+        "401": { description: Unauthorized }
