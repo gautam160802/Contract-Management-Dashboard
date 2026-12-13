@@ -7,7 +7,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm ci --prefix frontend && npm run build --prefix frontend && npm ci --prefix backend
+    buildCommand: npm ci --include=dev --prefix frontend && npm run build --prefix frontend && npm ci --prefix backend
     startCommand: npm run start:prod --prefix backend
     healthCheckPath: /api/v1/health
     envVars:
