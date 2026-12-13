@@ -1,6 +1,7 @@
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { FileSignature, FileText, LayoutDashboard, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { isAdmin } from '../../utils/permissions';
 
 function navClass({ isActive }) {
   return `nav-link ${isActive ? 'nav-link-active' : 'nav-link-idle'}`;
@@ -41,7 +42,9 @@ export default function AppShell({ children }) {
           </nav>
           <div className="mt-auto hidden rounded-2xl bg-white/5 p-4 text-xs text-slate-300 ring-1 ring-white/10 md:block">
             <p className="font-medium text-white">{user?.name}</p>
-            <p className="mt-1 capitalize text-indigo-200/80">{user?.role?.toLowerCase()} access</p>
+            <p className="mt-1 capitalize text-indigo-200/80">
+              {isAdmin(user) ? 'Admin · all contracts' : 'User · own contracts'}
+            </p>
           </div>
         </div>
       </aside>

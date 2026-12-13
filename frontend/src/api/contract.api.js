@@ -25,6 +25,11 @@ export async function updateContract(id, payload) {
   return data.data;
 }
 
+export async function exportContracts(params) {
+  const response = await api.get('/contracts/export', { params, responseType: 'blob' });
+  return response.data;
+}
+
 export async function deleteContract(id) {
   const { data } = await api.delete(`/contracts/${id}`);
   return data;

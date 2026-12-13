@@ -3,6 +3,18 @@ const path = require('path');
 const { pool } = require('../config/database');
 
 async function migrate() {
+  const lockClient = await pool.connect();
+  await lockClient.query('SELECT pg_advisory_lock($1)', [842610]);
+  try {
+    await applyMigrations();
+  } finally {
+    await lockClient.query('SELECT pg_advisory_unlock($1)', [842610]);
+    lockClient.release();
+    await pool.end();
+  }
+}
+
+async function applyMigrations() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       id TEXT PRIMARY KEY,
@@ -35,8 +47,6 @@ async function migrate() {
       client.release();
     }
   }
-
-  await pool.end();
 }
 
 migrate().catch((error) => {

@@ -1,4 +1,4 @@
-const { query } = require('../config/database');
+const { query, pool } = require('../config/database');
 
 const CONTRACT_COLUMNS = `
   c.id, c.title, c.description, c.start_date, c.end_date, c.status,
@@ -217,6 +217,49 @@ async function findDetail(id, client) {
   return result.rows[0] || null;
 }
 
+async function forEachExportRow(filters, visit) {
+  const { where, params } = listFilters(filters);
+  const sortColumn = filters.sortColumn;
+  const order = filters.order === 'asc' ? 'ASC' : 'DESC';
+  const limitIdx = params.length + 1;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `DECLARE contract_export NO SCROLL CURSOR FOR
+       SELECT c.title, c.description, c.status, c.start_date, c.end_date, c.version,
+              c.created_at, c.updated_at, creator.email AS creator_email,
+              COALESCE(string_agg(p.name, '; ' ORDER BY p.created_at), '') AS party_names
+       FROM contracts c
+       LEFT JOIN contract_parties p ON p.contract_id = c.id
+       LEFT JOIN users creator ON creator.id = c.created_by
+       WHERE ${where}
+       GROUP BY c.id, creator.email
+       ORDER BY ${sortColumn} ${order}
+       LIMIT $${limitIdx}`,
+      [...params, filters.maxRows]
+    );
+    while (true) {
+      const batch = await client.query('FETCH 100 FROM contract_export');
+      if (!batch.rowCount) break;
+      for (const row of batch.rows) {
+        await visit(row);
+      }
+    }
+    await client.query('CLOSE contract_export');
+    await client.query('COMMIT');
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch (rollbackError) {
+      // The connection is released below even if rollback fails.
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   insertContract,
   findById,
@@ -227,4 +270,5 @@ module.exports = {
   findDetail,
   statusCounts,
   recentContracts,
+  forEachExportRow,
 };

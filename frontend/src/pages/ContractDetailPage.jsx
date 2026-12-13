@@ -3,11 +3,14 @@ import { Link, useParams } from 'react-router-dom';
 import { Pencil } from 'lucide-react';
 import { compareVersions, getActivity, getContract, getVersion, getVersions } from '../api/contract.api';
 import StatusBadge from '../components/common/StatusBadge';
+import { useAuth } from '../context/AuthContext';
+import { canManageContract } from '../utils/permissions';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import ErrorState from '../components/common/ErrorState';
 
 export default function ContractDetailPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [tab, setTab] = useState('overview');
   const [contract, setContract] = useState(null);
   const [error, setError] = useState('');
@@ -37,9 +40,11 @@ export default function ContractDetailPage() {
             </span>
           </div>
         </div>
-        <Link to={`/contracts/${id}/edit`} className="btn-secondary">
-          <Pencil size={16} /> Edit
-        </Link>
+        {canManageContract(user, contract) && (
+          <Link to={`/contracts/${id}/edit`} className="btn-secondary">
+            <Pencil size={16} /> Edit
+          </Link>
+        )}
       </div>
       <div className="inline-flex flex-wrap gap-1 rounded-2xl bg-white/70 p-1.5 ring-1 ring-slate-200/80">
         {tabs.map((item) => (

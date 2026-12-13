@@ -1,8 +1,9 @@
 const contractRepository = require('../repositories/contract.repository');
+const cache = require('./cache.service');
 const { ROLES } = require('../constants/roles');
 const { STATUS_LIST } = require('../constants/contractStatus');
 
-async function getStats(user) {
+async function loadStats(user) {
   const ownerId = user.role === ROLES.ADMIN ? null : user.id;
   const [counts, recentCreated, recentUpdated] = await Promise.all([
     contractRepository.statusCounts(ownerId),
@@ -34,6 +35,17 @@ async function getStats(user) {
     recentlyCreated: recentCreated.map(mapRecent),
     recentlyUpdated: recentUpdated.map(mapRecent),
   };
+}
+
+async function getStats(user) {
+  const scope = user.role === ROLES.ADMIN ? 'admin' : `user:${user.id}`;
+  const key = cache.statsKey(scope);
+  const cached = await cache.getCache(key);
+  if (cached) return cached;
+
+  const stats = await loadStats(user);
+  await cache.setCache(key, stats);
+  return stats;
 }
 
 module.exports = { getStats };

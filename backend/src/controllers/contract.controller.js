@@ -31,4 +31,14 @@ const remove = asyncHandler(async (req, res) => {
   return sendSuccess(res, { message: MESSAGES.DELETED, data: null });
 });
 
-module.exports = { create, list, getById, update, remove };
+const exportCsv = asyncHandler(async (req, res) => {
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="contracts-${stamp}.csv"`);
+  await contractService.exportCsv(req.user, req.validated.query, (line) => {
+    res.write(line);
+  });
+  res.end();
+});
+
+module.exports = { create, list, getById, update, remove, exportCsv };

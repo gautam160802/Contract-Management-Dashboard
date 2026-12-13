@@ -20,6 +20,10 @@ const schema = z.object({
   DEMO_USER_NAME: z.string().optional(),
   DEMO_USER_EMAIL: z.string().email().optional(),
   DEMO_USER_PASSWORD: z.string().optional(),
+  REDIS_URL: z.string().default('redis://localhost:6379'),
+  REDIS_ENABLED: z.string().optional(),
+  REDIS_TTL_SECONDS: z.coerce.number().int().positive().default(60),
+  EXPORT_MAX_ROWS: z.coerce.number().int().positive().max(20000).default(5000),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -41,5 +45,9 @@ if (env.NODE_ENV === 'test') {
   }
   env.DATABASE_URL = env.TEST_DATABASE_URL;
 }
+
+env.redisEnabled = env.NODE_ENV === 'test'
+  ? false
+  : String(env.REDIS_ENABLED || '').toLowerCase() === 'true';
 
 module.exports = env;

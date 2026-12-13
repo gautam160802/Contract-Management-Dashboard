@@ -57,6 +57,10 @@ Query: `page`, `limit` (max 50), `search`, `status`, `startDate`, `endDate`, `so
 
 Users see contracts they created. Admins see all non-deleted contracts.
 
+### GET /contracts/export
+
+Authenticated CSV download. Query parameters match the list endpoint (`search`, `status`, `startDate`, `endDate`, `sortBy`, `order`). Pagination is ignored. The file includes title, description, status, dates, version, party names, creator email, and timestamps. Access follows the same owner and admin rules as listing. The response `Content-Type` is `text/csv` and `Content-Disposition` is an attachment. Exports stop at `EXPORT_MAX_ROWS`.
+
 ### GET /contracts/:id
 
 Returns the contract, parties, creator, updater, and version. Unknown or unauthorized ids return 404.

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
-import { deleteContract, listContracts } from '../api/contract.api';
+import { Download, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { deleteContract, exportContracts, listContracts } from '../api/contract.api';
+import { useAuth } from '../context/AuthContext';
+import { canManageContract, contractScopeLabel } from '../utils/permissions';
 import DataTable from '../components/tables/DataTable';
 import SearchInput from '../components/common/SearchInput';
 import Pagination from '../components/common/Pagination';
@@ -17,6 +19,8 @@ const selectClass = 'input-field';
 export default function ContractListPage() {
   const navigate = useNavigate();
   const toast = useToast();
+  const { user } = useAuth();
+  const [exporting, setExporting] = useState(false);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search);
   const [status, setStatus] = useState('');
@@ -72,6 +76,30 @@ export default function ContractListPage() {
     }
   }
 
+  async function downloadCsv() {
+    setExporting(true);
+    try {
+      const blob = await exportContracts({
+        search: debouncedSearch || undefined,
+        status: status || undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        sortBy,
+        order,
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `contracts-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const columns = [
     {
       key: 'title',
@@ -97,12 +125,16 @@ export default function ContractListPage() {
           <button type="button" className="btn-ghost" title="View" onClick={() => navigate(`/contracts/${row.id}`)}>
             <Eye size={16} />
           </button>
-          <button type="button" className="btn-ghost" title="Edit" onClick={() => navigate(`/contracts/${row.id}/edit`)}>
-            <Pencil size={16} />
-          </button>
-          <button type="button" className="btn-ghost-danger" title="Delete" onClick={() => setPendingDelete(row)}>
-            <Trash2 size={16} />
-          </button>
+          {canManageContract(user, row) && (
+            <>
+              <button type="button" className="btn-ghost" title="Edit" onClick={() => navigate(`/contracts/${row.id}/edit`)}>
+                <Pencil size={16} />
+              </button>
+              <button type="button" className="btn-ghost-danger" title="Delete" onClick={() => setPendingDelete(row)}>
+                <Trash2 size={16} />
+              </button>
+            </>
+          )}
         </div>
       ),
     },
@@ -113,11 +145,16 @@ export default function ContractListPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="page-title">Contracts</h2>
-          <p className="page-subtitle">Search, filter, and manage your agreement pipeline.</p>
+          <p className="page-subtitle">{contractScopeLabel(user)}</p>
         </div>
-        <Link to="/contracts/new" className="btn-primary">
-          <Plus size={18} /> Create contract
-        </Link>
+        <div className="flex gap-2">
+          <button type="button" className="btn-secondary" disabled={exporting} onClick={downloadCsv}>
+            <Download size={16} /> {exporting ? 'Exporting...' : 'Export CSV'}
+          </button>
+          <Link to="/contracts/new" className="btn-primary">
+            <Plus size={18} /> Create contract
+          </Link>
+        </div>
       </div>
       <FilterBar
         search={search}
@@ -134,7 +171,7 @@ export default function ContractListPage() {
         setOrder={setOrder}
       />
       {loading && (
-        <div className="space-y-3">
+        <div className="space-y-3" data-testid="contracts-loading">
           {[1, 2, 3, 4].map((item) => (
             <div key={item} className="h-14 animate-pulse rounded-2xl bg-white/60 ring-1 ring-slate-200/80" />
           ))}

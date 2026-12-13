@@ -9,7 +9,10 @@ flowchart LR
   auth --> services[Services]
   services --> repos[Repositories]
   repos --> db[PostgreSQL]
+  services --> cache[RedisOptional]
 ```
+
+Dashboard reads try Redis first. A miss, a disabled cache, or a connection error falls through to PostgreSQL. Contract writes invalidate `dashboard:stats:*` after commit.
 
 ## Request path
 

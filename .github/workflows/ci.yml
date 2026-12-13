@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: contract_dashboard
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d contract_dashboard"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/contract_dashboard
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/contract_dashboard_test
+      JWT_SECRET: ci-test-secret-value
+      JWT_EXPIRES_IN: 1h
+      FRONTEND_ORIGIN: http://localhost:5173
+      REDIS_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install, migrate, and test
+        working-directory: backend
+        run: |
+          npm ci
+          node -e "const {Client}=require('pg'); (async()=>{ const c=new Client({connectionString:process.env.DATABASE_URL}); await c.connect(); await c.query('CREATE DATABASE contract_dashboard_test'); await c.end(); })().catch((error)=>{ if(!/already exists/i.test(error.message)) throw error; })"
+          npm run migrate
+          npm test
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install, test, and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build

@@ -17,6 +17,7 @@ const router = express.Router();
 router.use(authenticate);
 
 router.post('/', validate(createContractSchema), contractController.create);
+router.get('/export', validate(listContractsSchema), contractController.exportCsv);
 router.get('/', validate(listContractsSchema), contractController.list);
 router.get('/:id', validate(idParamSchema), contractController.getById);
 router.patch('/:id', validate(updateContractSchema), contractController.update);

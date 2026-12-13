@@ -8,12 +8,36 @@ const { canTransition } = require('../constants/contractStatus');
 const { MESSAGES } = require('../constants/messages');
 const { ROLES } = require('../constants/roles');
 const { SORT_FIELDS, parsePagination, escapeLike } = require('../utils/pagination');
+const { csvRow } = require('../utils/csv');
+const cache = require('./cache.service');
+const env = require('../config/env');
 const {
   normalizeParties,
   toSnapshot,
   buildChanges,
   presentContract,
 } = require('../utils/contractMapper');
+
+function listFiltersFor(user, query, { paginate = true } = {}) {
+  const { page, limit, offset } = parsePagination(query);
+  return {
+    ownerId: user.role === ROLES.ADMIN ? null : user.id,
+    status: query.status,
+    search: query.search ? escapeLike(query.search) : undefined,
+    startDate: query.startDate,
+    endDate: query.endDate,
+    sortColumn: SORT_FIELDS[query.sortBy] || SORT_FIELDS.createdAt,
+    order: query.order || 'desc',
+    limit: paginate ? limit : undefined,
+    offset: paginate ? offset : undefined,
+    page,
+    maxRows: env.EXPORT_MAX_ROWS,
+  };
+}
+
+async function invalidateDashboardCache() {
+  await cache.invalidateCache('dashboard:stats:');
+}
 
 function assertOwner(contract, user) {
   if (!contract || contract.is_deleted) {
@@ -26,7 +50,7 @@ function assertOwner(contract, user) {
 
 async function create(user, input) {
   const parties = normalizeParties(input.parties || []);
-  return withTransaction(async (client) => {
+  const created = await withTransaction(async (client) => {
     const contract = await contractRepository.insertContract({
       title: input.title,
       description: input.description || null,
@@ -55,22 +79,12 @@ async function create(user, input) {
     const detail = await contractRepository.findDetail(contract.id, client);
     return presentContract(detail);
   });
+  await invalidateDashboardCache();
+  return created;
 }
 
 async function list(user, query) {
-  const { page, limit, offset } = parsePagination(query);
-  const sortColumn = SORT_FIELDS[query.sortBy] || SORT_FIELDS.createdAt;
-  const filters = {
-    ownerId: user.role === ROLES.ADMIN ? null : user.id,
-    status: query.status,
-    search: query.search ? escapeLike(query.search) : undefined,
-    startDate: query.startDate,
-    endDate: query.endDate,
-    sortColumn,
-    order: query.order || 'desc',
-    limit,
-    offset,
-  };
+  const filters = listFiltersFor(user, query);
 
   const [rows, total] = await Promise.all([
     contractRepository.listContracts(filters),
@@ -80,10 +94,10 @@ async function list(user, query) {
   return {
     data: rows.map(presentContract),
     pagination: {
-      page,
-      limit,
+      page: filters.page,
+      limit: filters.limit,
       total,
-      totalPages: total === 0 ? 0 : Math.ceil(total / limit),
+      totalPages: total === 0 ? 0 : Math.ceil(total / filters.limit),
     },
   };
 }
@@ -96,7 +110,7 @@ async function getById(user, id) {
 }
 
 async function update(user, id, input) {
-  return withTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const current = await contractRepository.findById(id, client, { forUpdate: true });
     assertOwner(current, user);
     if (current.version !== input.expectedVersion) {
@@ -165,10 +179,12 @@ async function update(user, id, input) {
     const detail = await contractRepository.findDetail(id, client);
     return { contract: presentContract(detail), unchanged: false };
   });
+  if (!result.unchanged) await invalidateDashboardCache();
+  return result;
 }
 
 async function remove(user, id) {
-  return withTransaction(async (client) => {
+  await withTransaction(async (client) => {
     const current = await contractRepository.findById(id, client, { forUpdate: true });
     assertOwner(current, user);
     const deleted = await contractRepository.softDelete(id, user.id, client);
@@ -180,6 +196,39 @@ async function remove(user, id) {
       changes: [{ field: 'isDeleted', old: false, new: true }],
     }, client);
   });
+  await invalidateDashboardCache();
 }
 
-module.exports = { create, list, getById, update, remove, assertOwner };
+const EXPORT_HEADERS = [
+  'title',
+  'description',
+  'status',
+  'startDate',
+  'endDate',
+  'version',
+  'parties',
+  'creatorEmail',
+  'createdAt',
+  'updatedAt',
+];
+
+async function exportCsv(user, query, write) {
+  const filters = listFiltersFor(user, query, { paginate: false });
+  write(csvRow(EXPORT_HEADERS));
+  await contractRepository.forEachExportRow(filters, async (row) => {
+    write(csvRow([
+      row.title,
+      row.description,
+      row.status,
+      row.start_date,
+      row.end_date,
+      row.version,
+      row.party_names,
+      row.creator_email,
+      row.created_at,
+      row.updated_at,
+    ]));
+  });
+}
+
+module.exports = { create, list, getById, update, remove, exportCsv, assertOwner };

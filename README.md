@@ -192,8 +192,7 @@ Comparison is a basic field diff. There is no restore action, so history is not 
 - Party names loaded with `json_agg`, not a query per row
 - Indexes for email, status, dates, owner, parties, versions, and audit
 - Debounced search on the contract list
-
-Redis is not used. Dashboard stats are cheap counts at this size. A cache would need invalidation on every contract write.
+- Optional Redis cache for dashboard statistics (`REDIS_ENABLED=false` skips it)
 
 ## Security
 
@@ -203,6 +202,8 @@ Bcrypt hashes, JWT verification and expiry, role and ownership checks, Zod valid
 
 ```powershell
 cd backend
+npm test
+cd ../frontend
 npm test
 ```
 
@@ -217,7 +218,7 @@ The suite covers signup, duplicate and invalid input, login, missing, invalid, a
 - Bearer tokens instead of cookie sessions, documented above.
 - Snapshots copy the contract state after each successful write, including version 1 at creation, so old versions remain readable after later edits.
 - 404 for another user's contract instead of 403, to avoid leaking ids.
-- No automatic expiry, WebSockets, CSV export, or Redis. Those were outside the working core.
+- No automatic expiry and no WebSockets. CSV export, optional Redis caching, Docker Compose for the full stack, and GitHub Actions CI are included.
 
 ## Known limitations
 
@@ -231,4 +232,34 @@ The suite covers signup, duplicate and invalid input, login, missing, invalid, a
 
 Backend: `npm run dev`, `npm start`, `npm test`, `npm run migrate`, `npm run seed`.
 
-Frontend: `npm run dev`, `npm run build`, `npm run preview`.
+Frontend: `npm run dev`, `npm run build`, `npm run preview`, `npm test`, `npm run test:watch`.
+
+## Role-based UI
+
+The API remains the source of truth. Users only receive their own contracts; admins receive every non-deleted contract. The React app mirrors that scope: the sidebar and contract list say whether you are looking at your contracts or the whole organization, and edit/delete controls render only when `canManageContract` matches the same rule. `RoleProtectedRoute` allows `ADMIN` and `USER`. Any other role, or a direct visit to a page outside that set, lands on `/unauthorized`. Hiding a button does not grant access; a forged request still gets 401, 403, or 404 from Express.
+
+## Redis caching
+
+Dashboard statistics are the cached read. Keys are `dashboard:stats:admin` and `dashboard:stats:user:<id>`, so an admin payload is never returned to a user. TTL defaults to 60 seconds (`REDIS_TTL_SECONDS`). Creating, updating, or soft-deleting a contract deletes keys with the `dashboard:stats:` prefix after the PostgreSQL transaction commits. PostgreSQL stays the source of truth. If Redis is disabled, down, or slow, the service logs a warning and reads from PostgreSQL. Set `REDIS_ENABLED=false` for local development without Redis. Tests force the cache off.
+
+## CSV export
+
+`GET /api/v1/contracts/export` uses the same auth, search, status, date, and sort rules as the list endpoint and streams every match up to `EXPORT_MAX_ROWS` (default 5000). The contracts page Export CSV button sends the current filters and downloads `contracts-YYYY-MM-DD.csv`. Cells that start with `=`, `+`, `-`, `@`, or a tab are prefixed so spreadsheets do not treat them as formulas.
+
+## Docker
+
+`docker compose up --build` starts PostgreSQL, Redis, the API on http://localhost:4000, and the UI on http://localhost:8080. The backend container runs migrations once under a Postgres advisory lock, then starts the API. Seed the admin after the stack is up:
+
+```powershell
+docker compose exec backend node src/database/seed.js
+```
+
+Copy `backend/.env.example` to `backend/.env` first. Compose overrides `DATABASE_URL`, `REDIS_URL`, and `FRONTEND_ORIGIN` so containers talk to each other. The browser still calls `http://localhost:4000/api/v1`. Local `npm run dev` does not require Docker.
+
+## GitHub Actions
+
+`.github/workflows/ci.yml` runs on push and pull request. The backend job starts Postgres, creates `contract_dashboard_test`, migrates, and runs Jest. The frontend job runs Vitest and `npm run build`. The workflow does not deploy and does not use production credentials. Redis is disabled in CI.
+
+## Environment variables
+
+`REDIS_URL`, `REDIS_ENABLED`, `REDIS_TTL_SECONDS`, and `EXPORT_MAX_ROWS` are documented in `backend/.env.example`.

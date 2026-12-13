@@ -102,6 +102,36 @@ paths:
       responses:
         "201": { description: Created }
         "422": { description: Validation failed }
+  /contracts/export:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Export matching contracts as CSV
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string, enum: [DRAFT, ACTIVE, EXECUTED, EXPIRED] }
+        - in: query
+          name: startDate
+          schema: { type: string, format: date }
+        - in: query
+          name: endDate
+          schema: { type: string, format: date }
+        - in: query
+          name: sortBy
+          schema: { type: string, enum: [createdAt, updatedAt] }
+        - in: query
+          name: order
+          schema: { type: string, enum: [asc, desc] }
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { description: Unauthorized }
   /contracts/{id}:
     get:
       security: [{ bearerAuth: [] }]
