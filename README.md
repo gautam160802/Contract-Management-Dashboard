@@ -256,6 +256,23 @@ docker compose exec backend node src/database/seed.js
 
 Copy `backend/.env.example` to `backend/.env` first. Compose overrides `DATABASE_URL`, `REDIS_URL`, and `FRONTEND_ORIGIN` so containers talk to each other. The browser still calls `http://localhost:4000/api/v1`. Local `npm run dev` does not require Docker.
 
+## Deploy
+
+The hosted app is one Node service. It runs migrations, seeds the admin and demo user when those accounts are missing, then serves the API and the built React app on the same URL. The browser calls `/api/v1`, so CORS stays same-origin. Redis is left off. PostgreSQL is still the database.
+
+1. Create a free Postgres database on [Neon](https://neon.tech) and copy the connection string. It should include `sslmode=require`.
+2. Push this repo to GitHub.
+3. In [Render](https://dashboard.render.com), choose **New → Blueprint** and select this repository. Render reads `render.yaml`.
+4. When Render asks for secrets, set:
+   - `DATABASE_URL` to the Neon connection string
+   - `ADMIN_PASSWORD` to the admin login password
+   - `DEMO_USER_PASSWORD` to the demo user password
+5. Deploy. The public URL is the Render service URL. Health check: `/api/v1/health`.
+
+Sign in with `admin1@example.com` and the admin password you set, or `user@example.com` and the demo password. The free Render service sleeps after inactivity and the first request after sleep can take half a minute. Changing a contract still writes to Postgres. Dashboard statistics are not cached unless you add Redis and set `REDIS_ENABLED=true`.
+
+Local `npm run dev` is unchanged. Leave `SERVE_FRONTEND` unset or `false` on your machine.
+
 ## GitHub Actions
 
 `.github/workflows/ci.yml` runs on push and pull request. The backend job starts Postgres, creates `contract_dashboard_test`, migrates, and runs Jest. The frontend job runs Vitest and `npm run build`. The workflow does not deploy and does not use production credentials. Redis is disabled in CI.

@@ -24,6 +24,7 @@ const schema = z.object({
   REDIS_ENABLED: z.string().optional(),
   REDIS_TTL_SECONDS: z.coerce.number().int().positive().default(60),
   EXPORT_MAX_ROWS: z.coerce.number().int().positive().max(20000).default(5000),
+  SERVE_FRONTEND: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -49,5 +50,7 @@ if (env.NODE_ENV === 'test') {
 env.redisEnabled = env.NODE_ENV === 'test'
   ? false
   : String(env.REDIS_ENABLED || '').toLowerCase() === 'true';
+
+env.serveFrontend = String(env.SERVE_FRONTEND || '').toLowerCase() === 'true';
 
 module.exports = env;

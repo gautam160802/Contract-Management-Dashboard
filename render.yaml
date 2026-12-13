@@ -1,0 +1,41 @@
+# Deploy from GitHub: Render dashboard → New → Blueprint → this repo.
+# Create a free Neon Postgres database and paste its connection string as DATABASE_URL.
+# Redis stays off. PostgreSQL remains the source of truth.
+services:
+  - type: web
+    name: contract-dashboard
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --prefix frontend && npm run build --prefix frontend && npm ci --prefix backend
+    startCommand: npm run start:prod --prefix backend
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_FRONTEND
+        value: "true"
+      - key: VITE_API_URL
+        value: /api/v1
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: SEED_DEMO
+        value: "true"
+      - key: ADMIN_NAME
+        value: System Admin
+      - key: ADMIN_EMAIL
+        value: admin1@example.com
+      - key: DEMO_USER_NAME
+        value: Demo User
+      - key: DEMO_USER_EMAIL
+        value: user@example.com
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DEMO_USER_PASSWORD
+        sync: false

@@ -4,7 +4,16 @@ const logger = require('./logger');
 
 types.setTypeParser(1082, (value) => value);
 
-const pool = new Pool({ connectionString: env.DATABASE_URL });
+function sslFor(connectionString) {
+  if (env.NODE_ENV !== 'production') return undefined;
+  if (/localhost|127\.0\.0\.1/.test(connectionString)) return undefined;
+  return { rejectUnauthorized: false };
+}
+
+const pool = new Pool({
+  connectionString: env.DATABASE_URL,
+  ssl: sslFor(env.DATABASE_URL),
+});
 
 pool.on('error', (error) => {
   logger.error({ err: error }, 'Unexpected database pool error');

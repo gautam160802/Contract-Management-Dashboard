@@ -1,3 +1,5 @@
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -13,7 +15,19 @@ const errorHandler = require('./middlewares/error.middleware');
 
 const app = express();
 
-app.use(helmet());
+if (env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+      'img-src': ["'self'", 'data:'],
+    },
+  },
+}));
 app.use(cors({ origin: env.FRONTEND_ORIGIN }));
 app.use(express.json({ limit: '1mb' }));
 
@@ -37,6 +51,16 @@ const authLimiter = rateLimit({
 app.use('/api/v1/auth', authLimiter, authRoutes);
 app.use('/api/v1/contracts', contractRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
+
+const frontendDist = path.join(__dirname, '../../frontend/dist');
+if (env.serveFrontend && fs.existsSync(frontendDist)) {
+  app.use(express.static(frontendDist));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(frontendDist, 'index.html'));
+  });
+}
+
 app.use(notFound);
 app.use(errorHandler);
 
